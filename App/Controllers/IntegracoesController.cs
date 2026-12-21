@@ -13,6 +13,7 @@ using System;
 
 namespace App.Controllers
 {
+    [NonController]
     public class IntegracoesController : Controller
     {
        

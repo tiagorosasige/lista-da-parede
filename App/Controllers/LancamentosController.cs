@@ -9,6 +9,7 @@ using X.PagedList;
 
 namespace App.Controllers
 {
+    [NonController]
     public class LancamentosController : Controller
     {
         ///<summary>

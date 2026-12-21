@@ -1,0 +1,73 @@
+@using System.Globalization
+@model ListaParede
+@{
+    // Desenho em centímetros. Número em SVG usa ponto decimal; o texto das cotas usa vírgula.
+    var br = CultureInfo.GetCultureInfo("pt-BR");
+    string N(decimal v) => v.ToString("0.##", CultureInfo.InvariantCulture);
+    string Metros(decimal v) => v.ToString("0.00", br) + " m";
+
+    var largura = Model.ParedeLargura * 100;
+    var altura = Model.ParedeAltura * 100;
+    var letra = Math.Max(largura, altura) * 0.035m;
+    var margem = letra * 2.6m;
+    var meiaMarca = letra * 0.4m;
+    var cotaY = altura + margem * 0.45m;
+    var cotaX = -margem * 0.45m;
+
+    // <text> é palavra reservada do Razor, por isso o elemento é montado aqui
+    Microsoft.AspNetCore.Html.IHtmlContent Texto(decimal x, decimal y, string conteudo, string extra = "") =>
+        Html.Raw($"<text x=\"{N(x)}\" y=\"{N(y)}\" font-size=\"{N(letra)}\" text-anchor=\"middle\" {extra}>{Html.Encode(conteudo)}</text>");
+}
+
+<svg viewBox="@N(-margem) @N(-letra) @N(largura + margem + letra) @N(altura + margem + letra)" role="img"
+     aria-label="Parede de @Metros(Model.ParedeLargura) de largura por @Metros(Model.ParedeAltura) de altura">
+    <defs>
+        @* Duas fiadas de 20 cm, a de cima desencontrada meio tijolo. Começa no pé da parede. *@
+        <pattern id="fiadas" patternUnits="userSpaceOnUse" x="0" y="@N(altura)" width="40" height="40">
+            <rect width="40" height="40" fill="#cfcac3" />
+            <g fill="#b8552f">
+                @if (Model.Tipo.Comprimento == 40)
+                {
+                    <rect x="0.7" y="20.7" width="38.6" height="18.6" />
+                    <rect x="0" y="0.7" width="19.3" height="18.6" />
+                    <rect x="20.7" y="0.7" width="19.3" height="18.6" />
+                }
+                else
+                {
+                    <rect x="0.7" y="20.7" width="18.6" height="18.6" />
+                    <rect x="20.7" y="20.7" width="18.6" height="18.6" />
+                    <rect x="0" y="0.7" width="9.3" height="18.6" />
+                    <rect x="10.7" y="0.7" width="18.6" height="18.6" />
+                    <rect x="30.7" y="0.7" width="9.3" height="18.6" />
+                }
+            </g>
+        </pattern>
+    </defs>
+
+    <rect width="@N(largura)" height="@N(altura)" fill="url(#fiadas)" />
+
+    @foreach (var vao in Model.Vaos)
+    {
+        var x = vao.X * 100;
+        var l = vao.Largura * 100;
+        var a = vao.Altura * 100;
+        var y = altura - vao.Base * 100 - a;
+
+        <rect x="@N(x)" y="@N(y)" width="@N(l)" height="@N(a)" fill="#fff" stroke="#2b2b2b" stroke-width="1.5" vector-effect="non-scaling-stroke" />
+        if (l > letra * 4 && a > letra * 2)
+        {
+            @Texto(x + l / 2, y + a / 2 + letra * 0.35m, vao.Nome)
+        }
+    }
+
+    @* Linhas de cota, com um traço em cada ponta. Os parênteses são necessários: "H@N" o Razor lê como e-mail. *@
+    <g stroke="#2b2b2b" stroke-width="1">
+        <path vector-effect="non-scaling-stroke"
+              d="M0 @(N(cotaY)) H@(N(largura)) M0 @(N(cotaY - meiaMarca)) v@(N(2 * meiaMarca)) M@(N(largura)) @(N(cotaY - meiaMarca)) v@(N(2 * meiaMarca))" />
+        <path vector-effect="non-scaling-stroke"
+              d="M@(N(cotaX)) 0 V@(N(altura)) M@(N(cotaX - meiaMarca)) 0 h@(N(2 * meiaMarca)) M@(N(cotaX - meiaMarca)) @(N(altura)) h@(N(2 * meiaMarca))" />
+    </g>
+
+    @Texto(largura / 2, cotaY + letra * 1.3m, Metros(Model.ParedeLargura))
+    @Texto(cotaX - letra * 0.5m, altura / 2, Metros(Model.ParedeAltura), $"transform=\"rotate(-90 {N(cotaX - letra * 0.5m)} {N(altura / 2)})\"")
+</svg>

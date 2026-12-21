@@ -12,6 +12,7 @@ using VendaERP.Core;
 
 namespace App.Controllers
 {
+    [NonController]
     public class EtiquetasController : Controller
     {
         private readonly DBAccess _db;
