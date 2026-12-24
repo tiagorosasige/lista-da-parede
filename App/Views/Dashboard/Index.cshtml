@@ -120,7 +120,7 @@
         <div class="acoes">
             @if (Model.Guardada == null && !parede.Exemplo)
             {
-                @* Sem antiforgery só no modo de exemplo: a prévia do VS Code não manda cookie *@
+                @* Sem o código antifalsificação só no modo de exemplo: a prévia do VS Code não manda cookie *@
                 <form class="guardar" method="post" asp-controller="Dashboard" asp-action="Guardar" asp-antiforgery="!Model.ModoExemplo">
                     <input type="hidden" name="largura" value="@parede.Largura" />
                     <input type="hidden" name="altura" value="@parede.Altura" />
@@ -129,7 +129,8 @@
                     <input type="hidden" name="tipo" value="@parede.Tipo.Codigo" />
                     <input type="hidden" name="chave" value="@Model.Chave" />
                     <label for="cliente">Cliente</label>
-                    <input id="cliente" name="cliente" class="form-control" list="clientes" value="@Model.Cliente" autocomplete="off" required />
+                    <input id="cliente" name="cliente" class="form-control" list="clientes" value="@Model.Cliente" autocomplete="off" maxlength="200"
+                           data-busca="@Url.Action("Clientes", "Dashboard")" required />
                     <datalist id="clientes">
                         @foreach (var nome in Model.Clientes.Keys)
                         {
@@ -167,3 +168,5 @@
         }
     </section>
 </main>
+
+<script src="~/js/clientes.js" asp-append-version="true"></script>

@@ -1,8 +1,8 @@
 ﻿using App.Models;
-using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.AspNetCore.Mvc;
 using MongoDB.Bson;
 using System.Diagnostics;
+using System.Text.RegularExpressions;
 
 namespace App.Controllers
 {
@@ -10,14 +10,18 @@ namespace App.Controllers
     {
         private const int QuantasUltimas = 10;
 
+        private const int NomeDoClienteMaximo = 200;
+
+        // O que a tela acrescenta ao nome repetido: " (código)" e " [Id]". Sai antes de buscar no cadastro.
+        private static readonly Regex SufixoDoNome = new(@"(\s*\([^()]*\))?(\s*\[[^\[\]]*\])?$",
+            RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(200));
+
         private readonly IRepositorioListas _listas;
-        private readonly IAntiforgery _antiforgery;
         private readonly ILogger<DashboardController> _log;
 
-        public DashboardController(IRepositorioListas listas, IAntiforgery antiforgery, ILogger<DashboardController> log)
+        public DashboardController(IRepositorioListas listas, ILogger<DashboardController> log)
         {
             _listas = listas;
-            _antiforgery = antiforgery;
             _log = log;
         }
 
@@ -34,7 +38,7 @@ namespace App.Controllers
 
             var tela = Montar(guardada != null
                 ? ListaParede.Reabrir(guardada)
-                : ListaParede.Calcular(largura, altura, portas, janelas, tipo));
+                : ListaParede.Calcular(largura, altura, portas, janelas, tipo), null);
             tela.Guardada = guardada;
             tela.Cliente = guardada?.Cliente;
             if (naoAchou)
@@ -43,17 +47,26 @@ namespace App.Controllers
             return View(tela);
         }
 
+        /// <summary>Nomes de clientes para o campo, buscados no cadastro conforme a pessoa digita.</summary>
+        [HttpGet]
+        [ResponseCache(Duration = 0, Location = ResponseCacheLocation.None, NoStore = true)]
+        public IActionResult Clientes(string? busca)
+        {
+            var nomes = new List<string>();
+            Tentar(() => nomes = PorNome(_listas.Clientes(Termo(busca))).Keys.ToList());
+            return Json(nomes);
+        }
+
+        // O código antifalsificação é conferido pelo filtro que o Program.cs liga para o app todo.
         [HttpPost]
-        [IgnoreAntiforgeryToken] // Conferido abaixo, porque o modo de exemplo não usa cookie
-        public async Task<IActionResult> Guardar(string? largura, string? altura, string? portas, string? janelas, string? tipo,
+        public IActionResult Guardar(string? largura, string? altura, string? portas, string? janelas, string? tipo,
             string? cliente, string? chave)
         {
-            // A prévia do VS Code não manda cookie, então o modo de exemplo dispensa o antiforgery
-            if (!_listas.Exemplo && !await _antiforgery.IsRequestValidAsync(HttpContext))
-                return BadRequest("A página expirou. Volte, atualize e tente de novo.");
+            if (cliente?.Length > NomeDoClienteMaximo)
+                cliente = null;
 
             // A conta é refeita no servidor: nenhum material vem do navegador
-            var tela = Montar(ListaParede.Calcular(largura, altura, portas, janelas, tipo));
+            var tela = Montar(ListaParede.Calcular(largura, altura, portas, janelas, tipo), cliente);
             tela.Cliente = cliente;
             if (ObjectId.TryParse(chave, out _))
                 tela.Chave = chave!;
@@ -96,17 +109,37 @@ namespace App.Controllers
             return RedirectToAction(nameof(Index), new { lista = nova.Id });
         }
 
-        private TelaModel Montar(ListaParede lista)
+        /// <summary>
+        /// O cadastro não vem inteiro: a tela recebe os clientes que têm o texto digitado no nome, até o
+        /// teto da busca. Sem texto, ou sem nenhum achado, vêm os primeiros em ordem de nome.
+        /// </summary>
+        private TelaModel Montar(ListaParede lista, string? clienteDigitado)
         {
             var tela = new TelaModel { Lista = lista, ModoExemplo = _listas.Exemplo, Chave = ObjectId.GenerateNewId().ToString() };
 
-            if (!Tentar(() => tela.Clientes = PorNome(_listas.Clientes())))
+            var lidos = Tentar(() =>
+            {
+                var termo = Termo(clienteDigitado);
+                var achados = _listas.Clientes(termo);
+                if (achados.Count == 0 && !string.IsNullOrEmpty(termo))
+                    achados = _listas.Clientes(null);
+                tela.Clientes = PorNome(achados);
+            });
+            if (!lidos)
                 tela.Avisos.Add("Não foi possível ler o cadastro de clientes do ERP.");
 
             if (!Tentar(() => tela.Ultimas = _listas.Ultimas(QuantasUltimas)))
                 tela.Avisos.Add("Não foi possível ler as últimas listas.");
 
             return tela;
+        }
+
+        private static string? Termo(string? digitado)
+        {
+            if (string.IsNullOrWhiteSpace(digitado) || digitado.Length > NomeDoClienteMaximo)
+                return null;
+
+            return SufixoDoNome.Replace(digitado.Trim(), "").Trim();
         }
 
         // Nomes repetidos no cadastro ganham o código, ou o fim do Id, para não haver troca de cliente

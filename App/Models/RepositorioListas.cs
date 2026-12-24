@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using MongoDB.Bson;
 using MongoDB.Driver;
 using VendaERP.Core;
+using VendaERP.Core.Models;
 
 namespace App.Models
 {
@@ -12,7 +13,11 @@ namespace App.Models
         /// <summary>Verdadeiro quando os dados ficam só na memória.</summary>
         bool Exemplo { get; }
 
-        List<ClienteErp> Clientes();
+        /// <summary>
+        /// Clientes com o texto no nome, em ordem de nome, até <see cref="RepositorioListasErp.ClientesNaBusca"/>.
+        /// Sem texto, os primeiros do cadastro.
+        /// </summary>
+        List<ClienteErp> Clientes(string? busca);
         List<DtoListaParede> Ultimas(int quantidade);
         DtoListaParede? Abrir(string id);
 
@@ -34,14 +39,25 @@ namespace App.Models
 
         public bool Exemplo => false;
 
-        public List<ClienteErp> Clientes() => Db._repositoryPessoa.Collection
-            .Find(p => p.Cliente)
+        /// <summary>Teto de clientes que a busca devolve: o cadastro nunca vem inteiro.</summary>
+        public const int ClientesNaBusca = 50;
+
+        // O BuscaTexto limita o tamanho do texto e trata os caracteres especiais. Texto vazio não filtra.
+        public List<ClienteErp> Clientes(string? busca) => Db._repositoryPessoa.Collection
+            .Find(Builders<DtoPessoa>.Filter.Eq(p => p.Cliente, true)
+                & BuscaTexto.Filtro<DtoPessoa>(busca, p => p.NomeFantasia))
             .SortBy(p => p.NomeFantasia)
+            .Limit(ClientesNaBusca)
             .Project(p => new ClienteErp(p.Id, p.NomeFantasia, p.Codigo))
             .ToList();
 
-        public List<DtoListaParede> Ultimas(int quantidade) =>
-            Listas.Find(_ => true).SortByDescending(l => l.Data).Limit(quantidade).ToList();
+        public List<DtoListaParede> Ultimas(int quantidade) => Listas
+            .Find(Builders<DtoListaParede>.Filter.Empty)
+            .SortByDescending(l => l.Data)
+            .Limit(Math.Clamp(quantidade, 1, UltimasMaximo))
+            .ToList();
+
+        private const int UltimasMaximo = 50;
 
         public DtoListaParede? Abrir(string id) =>
             ObjectId.TryParse(id, out _) ? Listas.Find(l => l.Id == id).FirstOrDefault() : null;
@@ -66,12 +82,17 @@ namespace App.Models
 
         public bool Exemplo => true;
 
-        public List<ClienteErp> Clientes() => new()
+        private static readonly ClienteErp[] Cadastro =
         {
             new("000000000000000000000001", "Cliente Exemplo A", "1"),
             new("000000000000000000000002", "Cliente Exemplo B", "2"),
             new("000000000000000000000003", "Cliente Exemplo C", "3")
         };
+
+        public List<ClienteErp> Clientes(string? busca) => Cadastro
+            .Where(c => string.IsNullOrWhiteSpace(busca) || c.Nome.Contains(busca.Trim(), StringComparison.CurrentCultureIgnoreCase))
+            .Take(RepositorioListasErp.ClientesNaBusca)
+            .ToList();
 
         public List<DtoListaParede> Ultimas(int quantidade) =>
             _listas.Values.OrderByDescending(l => l.Data).Take(quantidade).ToList();
