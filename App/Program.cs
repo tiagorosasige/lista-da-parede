@@ -1,20 +1,38 @@
+using Microsoft.AspNetCore.Mvc;
 using VendaERP.Core;
+using VendaERP.Core.Security;
 
 var builder = WebApplication.CreateBuilder(args);
 
 
+// Conexão usada só no seu computador. Ela fica no appsettings.Local.json, que o Git ignora e que não vai
+// para o servidor. No servidor a conexão vem da licença de quem abriu o app.
+if (builder.Environment.IsDevelopment())
+    builder.Configuration.AddJsonFile("appsettings.Local.json", optional: true, reloadOnChange: true);
+
 builder.Services.Configure<DBSettings>(builder.Configuration.GetSection("MongoConnection"));
 
-builder.Services.AddSingleton<DBAccess>();
+// Uma conexão por licença. O DBAccess de cada requisição recebe o banco da licença que está na sessão.
+builder.Services.AddHttpContextAccessor();
+builder.Services.AddHttpClient();
+builder.Services.AddSingleton<ConexoesPorLicenca>();
+builder.Services.AddSingleton<VisualDoParceiro>();
+builder.Services.AddScoped(servicos => new DBAccess(LicencaMiddleware.BancoAtual(servicos.GetRequiredService<IHttpContextAccessor>().HttpContext)));
 
 // Listas guardadas: no banco do ERP ou, em desenvolvimento com DADOS_DE_EXEMPLO=1, só na memória.
 if (builder.Environment.IsDevelopment() && builder.Configuration["DADOS_DE_EXEMPLO"] == "1")
     builder.Services.AddSingleton<App.Models.IRepositorioListas, App.Models.RepositorioListasExemplo>();
 else
-    builder.Services.AddSingleton<App.Models.IRepositorioListas, App.Models.RepositorioListasErp>();
+    builder.Services.AddScoped<App.Models.IRepositorioListas, App.Models.RepositorioListasErp>();
 
 // Add services to the container.
-builder.Services.AddControllersWithViews();
+// Todo envio que não seja GET precisa do código antifalsificação que os formulários do app carregam.
+builder.Services.AddControllersWithViews(opcoes =>
+{
+    opcoes.Filters.Add(new AutoValidateAntiforgeryTokenAttribute());
+    // Campo de valor aceita "1.234,56".
+    opcoes.ModelBinderProviders.Insert(0, new NumeroBrasileiroBinderProvider());
+});
 
 var app = builder.Build();
 
@@ -26,8 +44,18 @@ if (!app.Environment.IsDevelopment())
     app.UseHsts();
 }
 
+// Com os dados de exemplo a página abre dentro da prévia do VS Code, por isso esse modo não manda os
+// cabeçalhos que impedem a exibição em iframe.
+if (!(app.Environment.IsDevelopment() && app.Configuration["DADOS_DE_EXEMPLO"] == "1"))
+    app.UseMiddleware<CabecalhosDeSeguranca>();
+
 app.UseHttpsRedirection();
 app.UseStaticFiles();
+
+// Precisa ficar antes do UseRouting: é aqui que a requisição ganha a licença, ou vira a tela de aviso.
+// Só com DADOS_DE_EXEMPLO=1, em desenvolvimento, o app abre sem licença: nesse modo nada vai ao banco.
+if (!(app.Environment.IsDevelopment() && app.Configuration["DADOS_DE_EXEMPLO"] == "1"))
+    app.UseMiddleware<LicencaMiddleware>();
 
 app.UseRouting();
 
@@ -37,4 +65,4 @@ app.MapControllerRoute(
     name: "default",
     pattern: "{controller=Dashboard}/{action=Index}/{id?}");
 
-app.Run();
+await app.RunAsync();

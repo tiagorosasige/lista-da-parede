@@ -44,6 +44,7 @@ namespace App.Controllers
         }
 
         [HttpPost]
+        [IgnoreAntiforgeryToken] // Conferido abaixo, porque o modo de exemplo não usa cookie
         public async Task<IActionResult> Guardar(string? largura, string? altura, string? portas, string? janelas, string? tipo,
             string? cliente, string? chave)
         {

@@ -1,6 +1,6 @@
 # Lista da parede
 
-App de uma tela só para loja de material de construção: o cliente informa a medida da parede e recebe a lista de tijolos, cimento, cal e areia. O código fica em `App/` (ASP.NET Core MVC, .NET 6).
+App de uma tela só para loja de material de construção: o cliente informa a medida da parede e recebe a lista de tijolos, cimento, cal e areia. O código fica em `App/` (ASP.NET Core MVC, .NET 8).
 
 ## Tela
 
@@ -11,9 +11,9 @@ App de uma tela só para loja de material de construção: o cliente informa a m
 ## O que não mexer
 
 - Trabalhe só dentro da pasta `lista-da-parede`.
-- Não altere nada em `App/VendaERP.Core/`.
-- Em `App/Program.cs`, não altere as linhas de `DBSettings` e `DBAccess`.
-- Não abra o `appsettings.json`.
+- Não altere nada em `App/VendaERP.Core/` (inclui `Security/`) nem o arquivo `App/GlobalData.cs`.
+- Em `App/Program.cs`, não altere as linhas de `DBSettings`, `ConexoesPorLicenca`, `DBAccess` e `LicencaMiddleware`.
+- Não abra o `appsettings.Local.json`.
 
 ## Como trabalhar
 
